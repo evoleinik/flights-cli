@@ -6,19 +6,21 @@ and scan.py stay thin and there's a single file to fix when Google's
 payload shape moves again.
 
 We read Google's payload here rather than calling `get_flights`, because
-fast_flights 3.0.2 crashes on three payload shapes Google really does return:
+fast_flights 3.0.2 mishandles four payload shapes Google really does return:
 
   * `payload[3]` itself is None (zero itineraries). The library guards
     `payload[3][0]`, one level too deep, so a legitimately empty result
     raises TypeError instead of returning [].
   * the `script.ds:1` block carries no `data:` key at all (captcha page,
     consent wall, shape change). `js.split("data:", 1)[1]` then IndexErrors.
+  * a leg's time pair has its trailing zero dropped, so 16:00 is `[16]`.
+    Unpacking it as `h, mi` blanked the time on every on-the-hour departure.
   * one itinerary in the list carries an empty price (`k[1][0]` is `[]`).
     The library reads `k[1][0][1]` unguarded, so a single unpriced result
     throws away every priced result beside it. On MOW-CNX that was 1 entry
     in 8 taking the other 7 with it, on half the dates in the window.
 
-All three used to surface as a generic exception, which callers could only
+The first three used to surface as a generic exception, which callers could only
 render as "no flights" — the silent-failure mode that made an unreadable
 route look like an empty one. Now an empty result returns [], an unreadable
 page raises UnreadableResponse, and an unpriced itinerary is skipped alone.
@@ -81,11 +83,16 @@ _DUR = 11                            # leg -> flight minutes
 
 
 def _dt(leg, which):
-    """One leg's departure or arrival as a datetime, or None."""
+    """One leg's departure or arrival as a datetime, or None.
+
+    Google drops trailing zeros from the time pair, so 16:00 arrives as [16]
+    rather than [16, 0]. Unpacking it blindly left the time blank on every
+    on-the-hour departure.
+    """
     try:
         y, mo, d = leg[which[0]]
-        h, mi = leg[which[1]]
-        return datetime(y, mo, d, h, mi)
+        time = list(leg[which[1]]) + [0, 0]
+        return datetime(y, mo, d, time[0], time[1])
     except (IndexError, TypeError, ValueError):
         return None
 
