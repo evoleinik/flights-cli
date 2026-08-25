@@ -4,10 +4,10 @@ I kept clicking through fare calendars one day at a time to find a cheap flight,
 wrote this instead. Give it a route and a date range; it prints the cheapest flight on
 each day, right in the terminal.
 
-Under the hood it's a small wrapper around
-[`fast_flights`](https://github.com/AWeirdDev/fast-flights), which reads the data behind
-Google Flights. There's a CLI for one-off searches, and an optional nightly scanner that
-pings me on Telegram when a fare drops.
+Under the hood it reads the data behind Google Flights, using
+[`fast_flights`](https://github.com/AWeirdDev/fast-flights) to build the query. There's
+also a second source, Kiwi.com, behind `--source kiwi`. There's a CLI for one-off
+searches, and an optional nightly scanner that pings me on Telegram when a fare drops.
 
 ```
 $ uv run cli.py SIN CNX -f 2026-06-29 -t 2026-07-03 --nonstop --currency SGD
@@ -61,7 +61,24 @@ uv run cli.py CNX SIN --round 7
 
 # JSON, for scripts and agents
 uv run cli.py SIN CNX --nonstop --json | jq '.[0]'
+
+# Ask Kiwi.com instead of Google
+uv run cli.py DXB CNX --source kiwi
 ```
+
+## Two sources
+
+Google is the default. Kiwi.com is behind `--source kiwi`. They have different blind
+spots, so when one comes back empty it's worth asking the other:
+
+- Google returns nothing on some long-haul searches into smaller airports. `DXB CNX` and
+  `IST CNX` both read as empty on Google while Kiwi prices them fine.
+- Kiwi has sold nothing touching Russia since 2022. `MOW CNX` is empty on Kiwi and priced
+  on Google.
+
+Kiwi uses its own place ids rather than IATA. A bare three-letter code is read as an
+airport, so `SIN` becomes `Airport:SIN`. Metro areas are cities and have no airport id,
+so pass those in Kiwi's own form: `uv run cli.py City:moscow_ru CNX --source kiwi`.
 
 ## The flags
 
@@ -75,9 +92,21 @@ uv run cli.py ORIGIN DEST [options]
   --round DAYS          Round trip with an N-day stay
   --nonstop             Nonstop only
   --currency CODE       Currency (default: USD)
+  --source NAME         google (default) or kiwi
   --json                Print JSON to stdout
   -w, --workers N       Parallel workers (default: 5)
 ```
+
+Exit codes tell you whether the answer is whole:
+
+```
+0  every date answered (a date may still legitimately have no flights)
+2  some dates could not be read — they are listed on stderr
+1  no date could be read, or the date range was empty
+```
+
+A date with no flights prints `-`. A date we could not read prints `?`. Those are not
+the same thing, and an empty `?` row is never evidence that a route has no service.
 
 With `--json` you get an array — the cheapest flight for each date:
 
@@ -106,6 +135,8 @@ flights-cli — cheapest fares for a route across a date range (Google Flights d
   uv run cli.py <ORIGIN> <DEST> [-f YYYY-MM-DD] [-t YYYY-MM-DD] [--round N] [--nonstop] [--currency XXX] --json
 Returns JSON: array of {date, price_num, airline, stops, duration, departure, arrival},
 one cheapest flight per day. Always pass --json. ORIGIN/DEST are IATA codes.
+Add --source kiwi to ask Kiwi.com instead of Google; the two have different gaps.
+Exit 0 = every date answered, 2 = some dates unreadable (listed on stderr), 1 = none.
 ```
 
 ## The nightly scanner (optional)
