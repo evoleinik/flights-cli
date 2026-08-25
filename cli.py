@@ -118,8 +118,8 @@ def main():
     # Table output
     print()
     hdr_date = "Depart" if not args.round else "Depart     Return"
-    print(f"{'Date':<28} {'Price':>8}  {'Stops':>5}  {'Airline':<25} {'Duration'}")
-    print("-" * 85)
+    print(f"{'Date':<12} {'Route':<12} {'Price':>8}  {'Stops':>5}  {'Airline':<25} {'Duration'}")
+    print("-" * 93)
 
     cheapest = None
     for r in results:
@@ -133,13 +133,15 @@ def main():
                 date_col += f"  {r['return']}"
 
             stops = str(best["stops"]) if best["stops"] != "Unknown" else "?"
-            marker = ""
-            print(f"{date_col:<28} {best['price']:>8}  {stops:>5}  {best['airline']:<25} {best['duration']}")
+            route = f"{args.origin} -> {args.dest}"
+            print(f"{date_col:<12} {route:<12} {best['price']:>8}  {stops:>5}  {best['airline']:<25} {best['duration']}")
         else:
             date_col = r["date"]
             if r.get("return"):
                 date_col += f"  {r['return']}"
-            print(f"{date_col:<28}        -")
+            route = f"{args.origin} -> {args.dest}"
+            print(f"{date_col:<12} {route:<12}        -")
+
 
     if cheapest:
         print()
